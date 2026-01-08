@@ -30,6 +30,7 @@ export interface FormProps {
   formData: Type.FormDataType | null;
   refreshConfig?: FormKit['refreshConfig'];
   hiddenSubmit?: boolean;
+  submitDisabled?: boolean;
   onChange?: (data: Type.FormDataType) => void;
   onSubmit?: (e: React.FormEvent) => void;
 }

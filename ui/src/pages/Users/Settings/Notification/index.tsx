@@ -17,13 +17,16 @@
  * under the License.
  */
 
-import React, { useState, FormEvent, useEffect } from 'react';
+import React, { useState, FormEvent, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import isEqual from 'lodash/isEqual';
 
 import type { FormDataType, NotificationConfig } from '@/common/interface';
 import { useToast } from '@/hooks';
 import { useGetNotificationConfig, putNotificationConfig } from '@/services';
 import { SchemaForm, JSONSchema, UISchema, initFormData } from '@/components';
+import { getValueSnapshot } from '@/components/SchemaForm';
 
 const Index = () => {
   const toast = useToast();
@@ -77,9 +80,22 @@ const Index = () => {
     },
   };
   const [formData, setFormData] = useState<FormDataType>(initFormData(schema));
+  const [initialValues, setInitialValues] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
+
+  const isPristine = useMemo(() => {
+    if (!initialValues) {
+      return true;
+    }
+    return isEqual(getValueSnapshot(formData), initialValues);
+  }, [formData, initialValues]);
 
   useEffect(() => {
-    setFormData(initFormData(schema));
+    const nextFormData = initFormData(schema);
+    setFormData(nextFormData);
+    setInitialValues(getValueSnapshot(nextFormData));
   }, [configData]);
 
   const handleSubmit = (event: FormEvent) => {
@@ -101,6 +117,7 @@ const Index = () => {
     } as NotificationConfig;
 
     putNotificationConfig(params).then(() => {
+      setInitialValues(getValueSnapshot(formData));
       toast.onShow({
         msg: t('update', { keyPrefix: 'toast' }),
         variant: 'success',
@@ -108,7 +125,7 @@ const Index = () => {
     });
   };
 
-  const handleChange = (ud) => {
+  const handleChange = (ud: FormDataType) => {
     setFormData(ud);
   };
   return (
@@ -120,6 +137,7 @@ const Index = () => {
         formData={formData}
         onChange={handleChange}
         onSubmit={handleSubmit}
+        submitDisabled={isPristine}
       />
     </>
   );

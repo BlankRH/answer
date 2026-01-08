@@ -17,8 +17,10 @@
  * under the License.
  */
 
-import React, { FC, useEffect, useState } from 'react';
+import React, { FC, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import isEqual from 'lodash/isEqual';
 
 import type * as Type from '@/common/interface';
 import { useToast } from '@/hooks';
@@ -26,6 +28,7 @@ import { useSmtpSetting, updateSmtpSetting } from '@/services';
 import pattern from '@/common/pattern';
 import { SchemaForm, JSONSchema, UISchema, initFormData } from '@/components';
 import { handleFormError, scrollToElementTop } from '@/utils';
+import { getValueSnapshot } from '@/components/SchemaForm';
 
 const Smtp: FC = () => {
   const { t } = useTranslation('translation', {
@@ -147,9 +150,19 @@ const Smtp: FC = () => {
       },
     },
   };
-  const [formData, setFormData] = useState<Type.FormDataType>(
-    initFormData(schema),
-  );
+  const initialFormState = initFormData(schema);
+  const [formData, setFormData] = useState<Type.FormDataType>(initialFormState);
+  const [initialValues, setInitialValues] = useState<Record<
+    string,
+    unknown
+  > | null>(getValueSnapshot(initialFormState));
+
+  const isPristine = useMemo(() => {
+    if (!initialValues) {
+      return true;
+    }
+    return isEqual(getValueSnapshot(formData), initialValues);
+  }, [formData, initialValues]);
 
   const onSubmit = (evt) => {
     evt.preventDefault();
@@ -177,6 +190,7 @@ const Smtp: FC = () => {
           msg: t('update', { keyPrefix: 'toast' }),
           variant: 'success',
         });
+        setInitialValues(getValueSnapshot(formData));
       })
       .catch((err) => {
         if (err.isError) {
@@ -192,11 +206,22 @@ const Smtp: FC = () => {
     if (!setting) {
       return;
     }
-    const formMeta = {};
-    Object.keys(setting).forEach((k) => {
-      formMeta[k] = { ...formData[k], value: setting[k] };
+    setFormData((prev) => {
+      const next = { ...prev } as Type.FormDataType;
+      Object.keys(setting).forEach((k) => {
+        const currentField = next[k] || {
+          value: '',
+          isInvalid: false,
+          errorMsg: '',
+        };
+        next[k] = {
+          ...currentField,
+          value: setting[k],
+        };
+      });
+      setInitialValues(getValueSnapshot(next));
+      return next;
     });
-    setFormData({ ...formData, ...formMeta });
   }, [setting]);
 
   useEffect(() => {
@@ -230,6 +255,7 @@ const Smtp: FC = () => {
         formData={formData}
         onChange={handleOnChange}
         onSubmit={onSubmit}
+        submitDisabled={isPristine}
       />
     </>
   );

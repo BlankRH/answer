@@ -17,8 +17,10 @@
  * under the License.
  */
 
-import React, { useEffect, useState, FormEvent } from 'react';
+import React, { useEffect, useMemo, useState, FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import isEqual from 'lodash/isEqual';
 
 import type { LangsType, FormDataType } from '@/common/interface';
 import { useToast } from '@/hooks';
@@ -26,6 +28,7 @@ import { updateUserInterface } from '@/services';
 import { localize } from '@/utils';
 import { loggedUserInfoStore } from '@/stores';
 import { SchemaForm, JSONSchema, UISchema } from '@/components';
+import { getValueSnapshot } from '@/components/SchemaForm';
 
 const Index = () => {
   const { t } = useTranslation('translation', {
@@ -34,7 +37,7 @@ const Index = () => {
   const loggedUserInfo = loggedUserInfoStore.getState().user;
   const toast = useToast();
   const [langs, setLangs] = useState<LangsType[]>();
-  const [formData, setFormData] = useState<FormDataType>({
+  const [formData, setFormData] = useState<FormDataType>(() => ({
     language: {
       value: loggedUserInfo.language,
       isInvalid: false,
@@ -45,7 +48,10 @@ const Index = () => {
       isInvalid: false,
       errorMsg: '',
     },
-  });
+  }));
+  const [initialValues, setInitialValues] = useState<Record<string, unknown>>(
+    getValueSnapshot(formData),
+  );
   const schema: JSONSchema = {
     title: t('heading'),
     properties: {
@@ -81,14 +87,24 @@ const Index = () => {
     },
   };
 
+  const isPristine = useMemo(
+    () => isEqual(getValueSnapshot(formData), initialValues),
+    [formData, initialValues],
+  );
+
   const getLangs = async () => {
     const res: LangsType[] = await localize.loadLanguageOptions();
-    setFormData({
-      ...formData,
-      language: {
-        ...formData.language,
-        value: loggedUserInfo.language || res[0].value,
-      },
+    setFormData((prev) => {
+      const next = {
+        ...prev,
+        language: {
+          ...prev.language,
+          value:
+            loggedUserInfo.language || res[0]?.value || prev.language.value,
+        },
+      };
+      setInitialValues(getValueSnapshot(next));
+      return next;
     });
     setLangs(res);
   };
@@ -109,6 +125,7 @@ const Index = () => {
       });
       localize.setupAppLanguage();
       localize.setupAppTheme();
+      setInitialValues(getValueSnapshot(formData));
       toast.onShow({
         msg: t('update', { keyPrefix: 'toast' }),
         variant: 'success',
@@ -128,6 +145,7 @@ const Index = () => {
         formData={formData}
         onChange={handleOnChange}
         onSubmit={handleSubmit}
+        submitDisabled={isPristine}
       />
     </>
   );

@@ -84,6 +84,7 @@ const SchemaForm: ForwardRefRenderFunction<FormRef, FormProps> = (
     onChange,
     onSubmit,
     hiddenSubmit = false,
+    submitDisabled = false,
   },
   ref,
 ) => {
@@ -447,7 +448,7 @@ const SchemaForm: ForwardRefRenderFunction<FormRef, FormProps> = (
         );
       })}
       {!hiddenSubmit && (
-        <Button variant="primary" type="submit">
+        <Button variant="primary" type="submit" disabled={submitDisabled}>
           {t('btn_submit')}
         </Button>
       )}
@@ -500,3 +501,16 @@ export const mergeFormData = (
 };
 
 export default forwardRef(SchemaForm);
+
+export const getValueSnapshot = (
+  data: Type.FormDataType | null,
+): Record<string, unknown> => {
+  const snapshot: Record<string, unknown> = {};
+  if (!data) {
+    return snapshot;
+  }
+  Object.keys(data).forEach((key) => {
+    snapshot[key] = data[key]?.value;
+  });
+  return snapshot;
+};

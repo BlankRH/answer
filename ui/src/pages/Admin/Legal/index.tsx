@@ -17,10 +17,11 @@
  * under the License.
  */
 
-import { FC, useEffect, useState } from 'react';
+import { FC, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { marked } from 'marked';
+import isEqual from 'lodash/isEqual';
 
 import type * as Type from '@/common/interface';
 import { SchemaForm, JSONSchema, initFormData, UISchema } from '@/components';
@@ -28,6 +29,7 @@ import { useToast } from '@/hooks';
 import { getLegalSetting, putLegalSetting } from '@/services';
 import { handleFormError, scrollToElementTop } from '@/utils';
 import { siteLealStore } from '@/stores';
+import { getValueSnapshot } from '@/components/SchemaForm';
 
 const Legal: FC = () => {
   const { t } = useTranslation('translation', {
@@ -87,7 +89,19 @@ const Legal: FC = () => {
       },
     },
   };
-  const [formData, setFormData] = useState(initFormData(schema));
+  const initialFormState = initFormData(schema);
+  const [formData, setFormData] = useState(initialFormState);
+  const [initialValues, setInitialValues] = useState<Record<
+    string,
+    unknown
+  > | null>(getValueSnapshot(initialFormState));
+
+  const isPristine = useMemo(() => {
+    if (!initialValues) {
+      return true;
+    }
+    return isEqual(getValueSnapshot(formData), initialValues);
+  }, [formData, initialValues]);
 
   const onSubmit = (evt) => {
     evt.preventDefault();
@@ -112,6 +126,7 @@ const Legal: FC = () => {
         siteLealStore.getState().update({
           external_content_display: reqParams.external_content_display,
         });
+        setInitialValues(getValueSnapshot(formData));
       })
       .catch((err) => {
         if (err.isError) {
@@ -125,15 +140,26 @@ const Legal: FC = () => {
 
   useEffect(() => {
     getLegalSetting().then((setting) => {
-      if (setting) {
-        const formMeta = { ...formData };
-        formMeta.external_content_display.value =
-          setting.external_content_display;
-        formMeta.terms_of_service.value =
-          setting.terms_of_service_original_text;
-        formMeta.privacy_policy.value = setting.privacy_policy_original_text;
-        setFormData(formMeta);
+      if (!setting) {
+        return;
       }
+      setFormData((prev) => {
+        const next = { ...prev };
+        next.external_content_display = {
+          ...next.external_content_display,
+          value: setting.external_content_display,
+        };
+        next.terms_of_service = {
+          ...next.terms_of_service,
+          value: setting.terms_of_service_original_text,
+        };
+        next.privacy_policy = {
+          ...next.privacy_policy,
+          value: setting.privacy_policy_original_text,
+        };
+        setInitialValues(getValueSnapshot(next));
+        return next;
+      });
     });
   }, []);
 
@@ -150,6 +176,7 @@ const Legal: FC = () => {
         onSubmit={onSubmit}
         uiSchema={uiSchema}
         onChange={handleOnChange}
+        submitDisabled={isPristine}
       />
     </>
   );

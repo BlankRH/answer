@@ -17,8 +17,10 @@
  * under the License.
  */
 
-import { FC, useEffect, useState } from 'react';
+import { FC, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import isEqual from 'lodash/isEqual';
 
 import type * as Type from '@/common/interface';
 import { getPageCustom, putPageCustom } from '@/services';
@@ -26,6 +28,7 @@ import { SchemaForm, JSONSchema, initFormData, UISchema } from '@/components';
 import { useToast } from '@/hooks';
 import { handleFormError, scrollToElementTop } from '@/utils';
 import { customizeStore } from '@/stores';
+import { getValueSnapshot } from '@/components/SchemaForm';
 
 const Index: FC = () => {
   const { t } = useTranslation('translation', {
@@ -99,7 +102,19 @@ const Index: FC = () => {
       },
     },
   };
-  const [formData, setFormData] = useState(initFormData(schema));
+  const initialFormState = initFormData(schema);
+  const [formData, setFormData] = useState<Type.FormDataType>(initialFormState);
+  const [initialValues, setInitialValues] = useState<Record<
+    string,
+    unknown
+  > | null>(getValueSnapshot(initialFormState));
+
+  const isPristine = useMemo(() => {
+    if (!initialValues) {
+      return true;
+    }
+    return isEqual(getValueSnapshot(formData), initialValues);
+  }, [formData, initialValues]);
   const onSubmit = (evt) => {
     evt.preventDefault();
     evt.stopPropagation();
@@ -119,6 +134,7 @@ const Index: FC = () => {
           variant: 'success',
         });
         customizeStore.getState().update(reqParams);
+        setInitialValues(getValueSnapshot(formData));
       })
       .catch((err) => {
         if (err.isError) {
@@ -132,15 +148,28 @@ const Index: FC = () => {
 
   useEffect(() => {
     getPageCustom().then((setting) => {
-      if (setting) {
-        const formMeta = { ...formData };
-        formMeta.custom_css.value = setting.custom_css;
-        formMeta.custom_head.value = setting.custom_head;
-        formMeta.custom_header.value = setting.custom_header;
-        formMeta.custom_sidebar.value = setting.custom_sidebar;
-        formMeta.custom_footer.value = setting.custom_footer;
-        setFormData(formMeta);
+      if (!setting) {
+        return;
       }
+      setFormData((prev) => {
+        const next = { ...prev };
+        next.custom_css = { ...next.custom_css, value: setting.custom_css };
+        next.custom_head = { ...next.custom_head, value: setting.custom_head };
+        next.custom_header = {
+          ...next.custom_header,
+          value: setting.custom_header,
+        };
+        next.custom_sidebar = {
+          ...next.custom_sidebar,
+          value: setting.custom_sidebar,
+        };
+        next.custom_footer = {
+          ...next.custom_footer,
+          value: setting.custom_footer,
+        };
+        setInitialValues(getValueSnapshot(next));
+        return next;
+      });
     });
   }, []);
 
@@ -157,6 +186,7 @@ const Index: FC = () => {
         onSubmit={onSubmit}
         uiSchema={uiSchema}
         onChange={handleOnChange}
+        submitDisabled={isPristine}
       />
     </>
   );

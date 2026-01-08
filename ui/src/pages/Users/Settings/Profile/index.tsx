@@ -17,11 +17,12 @@
  * under the License.
  */
 
-import React, { FormEvent, useState, useEffect } from 'react';
+import React, { FormEvent, useState, useEffect, useMemo } from 'react';
 import { Form, Button, Stack, ButtonGroup } from 'react-bootstrap';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { sha256 } from 'js-sha256';
+import isEqual from 'lodash/isEqual';
 
 import type { FormDataType } from '@/common/interface';
 import { UploadImg, Avatar, Icon, ImgViewer } from '@/components';
@@ -34,6 +35,19 @@ import {
   UcSettingAgent,
 } from '@/services';
 import { handleFormError, scrollToElementTop } from '@/utils';
+
+const getProfileValueSnapshot = (data: FormDataType) => ({
+  display_name: data.display_name.value,
+  username: data.username.value,
+  avatar: {
+    type: data.avatar.type,
+    gravatar: data.avatar.gravatar,
+    custom: data.avatar.custom,
+  },
+  bio: data.bio.value,
+  website: data.website.value,
+  location: data.location.value,
+});
 
 const Index: React.FC = () => {
   const { t } = useTranslation('translation', {
@@ -81,6 +95,14 @@ const Index: React.FC = () => {
       errorMsg: '',
     },
   });
+  const [initialValues, setInitialValues] = useState(
+    getProfileValueSnapshot(formData),
+  );
+
+  const isPristine = useMemo(
+    () => isEqual(getProfileValueSnapshot(formData), initialValues),
+    [formData, initialValues],
+  );
 
   const handleChange = (params: FormDataType) => {
     setFormData({ ...formData, ...params });
@@ -239,12 +261,14 @@ const Index: React.FC = () => {
       location: formData.location.value,
     };
 
+    const submissionSnapshot = getProfileValueSnapshot(formData);
     modifyUserInfo(params)
       .then(() => {
         update({
           ...user,
           ...params,
         });
+        setInitialValues(submissionSnapshot);
         toast.onShow({
           msg: t('update', { keyPrefix: 'toast' }),
           variant: 'success',
@@ -271,6 +295,7 @@ const Index: React.FC = () => {
       formData.location.value = res.location;
       formData.website.value = res.website;
       setFormData({ ...formData });
+      setInitialValues(getProfileValueSnapshot(formData));
       if (res.e_mail) {
         const str = res.e_mail.toLowerCase().trim();
         const hash = sha256(str);
@@ -527,7 +552,7 @@ const Index: React.FC = () => {
             </Form.Control.Feedback>
           </Form.Group>
 
-          <Button variant="primary" type="submit">
+          <Button variant="primary" type="submit" disabled={isPristine}>
             {t('btn_name')}
           </Button>
         </Form>

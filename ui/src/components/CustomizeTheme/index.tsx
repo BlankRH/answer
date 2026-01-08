@@ -88,8 +88,8 @@ const Index: FC = () => {
                 --bs-btn-focus-shadow-rgb: ${shadeColor(primaryColor, 0.85)};
                 --bs-btn-active-bg: ${tintColor(primaryColor, 0.8)};
                 --bs-btn-active-border-color: ${tintColor(primaryColor, 0.9)};
-                --bs-btn-disabled-bg: ${primaryColor.hex()};
-                --bs-btn-disabled-border-color: ${primaryColor.hex()};
+                --bs-btn-disabled-bg: ${tintColor(primaryColor, 0.5).hex()};
+                --bs-btn-disabled-border-color: ${tintColor(primaryColor, 0.5).hex()};
               }
               .btn-outline-primary {
                 --bs-btn-color: ${primaryColor.hex()};

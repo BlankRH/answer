@@ -17,8 +17,10 @@
  * under the License.
  */
 
-import { FC, memo, useEffect, useState } from 'react';
+import { FC, memo, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import isEqual from 'lodash/isEqual';
 
 import { JSONSchema, SchemaForm, UISchema, ImgViewer } from '@/components';
 import { FormDataType } from '@/common/interface';
@@ -26,6 +28,7 @@ import { brandSetting, getBrandSetting } from '@/services';
 import { brandingStore } from '@/stores';
 import { useToast } from '@/hooks';
 import { handleFormError, scrollToElementTop } from '@/utils';
+import { getValueSnapshot } from '@/components/SchemaForm';
 
 const uploadType = 'branding';
 const Index: FC = () => {
@@ -35,7 +38,7 @@ const Index: FC = () => {
   const { branding: brandingInfo, update } = brandingStore();
   const Toast = useToast();
 
-  const [formData, setFormData] = useState<FormDataType>({
+  const buildInitialFormState = (): FormDataType => ({
     logo: {
       value: brandingInfo.logo,
       isInvalid: false,
@@ -57,6 +60,20 @@ const Index: FC = () => {
       errorMsg: '',
     },
   });
+
+  const initialFormState = buildInitialFormState();
+  const [formData, setFormData] = useState<FormDataType>(initialFormState);
+  const [initialValues, setInitialValues] = useState<Record<
+    string,
+    unknown
+  > | null>(getValueSnapshot(initialFormState));
+
+  const isPristine = useMemo(() => {
+    if (!initialValues) {
+      return true;
+    }
+    return isEqual(getValueSnapshot(formData), initialValues);
+  }, [formData, initialValues]);
 
   const schema: JSONSchema = {
     title: t('page_title'),
@@ -126,7 +143,9 @@ const Index: FC = () => {
     setFormData(data);
   };
 
-  const onSubmit = () => {
+  const onSubmit = (evt) => {
+    evt.preventDefault();
+    evt.stopPropagation();
     const params = {
       logo: formData.logo.value,
       mobile_logo: formData.mobile_logo.value,
@@ -140,6 +159,7 @@ const Index: FC = () => {
           msg: t('update', { keyPrefix: 'toast' }),
           variant: 'success',
         });
+        setInitialValues(getValueSnapshot(formData));
       })
       .catch((err) => {
         if (err.isError) {
@@ -153,13 +173,20 @@ const Index: FC = () => {
 
   const getBrandData = async () => {
     const res = await getBrandSetting();
-    if (res) {
-      formData.logo.value = res.logo;
-      formData.mobile_logo.value = res.mobile_logo;
-      formData.square_icon.value = res.square_icon;
-      formData.favicon.value = res.favicon;
-      setFormData({ ...formData });
+    if (!res) {
+      return;
     }
+    setFormData((prev) => {
+      const next: FormDataType = {
+        ...prev,
+        logo: { ...prev.logo, value: res.logo },
+        mobile_logo: { ...prev.mobile_logo, value: res.mobile_logo },
+        square_icon: { ...prev.square_icon, value: res.square_icon },
+        favicon: { ...prev.favicon, value: res.favicon },
+      };
+      setInitialValues(getValueSnapshot(next));
+      return next;
+    });
   };
 
   useEffect(() => {
@@ -175,6 +202,7 @@ const Index: FC = () => {
         formData={formData}
         onSubmit={onSubmit}
         onChange={handleOnChange}
+        submitDisabled={isPristine}
       />
     </ImgViewer>
   );

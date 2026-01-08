@@ -17,8 +17,10 @@
  * under the License.
  */
 
-import { FC, useEffect, useState } from 'react';
+import { FC, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import isEqual from 'lodash/isEqual';
 
 import type * as Type from '@/common/interface';
 import { getThemeSetting, putThemeSetting } from '@/services';
@@ -28,6 +30,7 @@ import { handleFormError, scrollToElementTop } from '@/utils';
 import { themeSettingStore } from '@/stores';
 import { setupAppTheme } from '@/utils/localize';
 import { DEFAULT_THEME_COLOR } from '@/common/constants';
+import { getValueSnapshot } from '@/components/SchemaForm';
 
 const Index: FC = () => {
   const { t } = useTranslation('translation', {
@@ -109,19 +112,33 @@ const Index: FC = () => {
     },
   };
 
-  const [formData, setFormData] = useState(initFormData(schema));
+  const initialFormState = initFormData(schema);
+  const [formData, setFormData] = useState(initialFormState);
+  const [initialValues, setInitialValues] = useState<Record<
+    string,
+    unknown
+  > | null>(getValueSnapshot(initialFormState));
   const { update: updateThemeSetting } = themeSettingStore((_) => _);
 
+  const isPristine = useMemo(() => {
+    if (!initialValues) {
+      return true;
+    }
+    return isEqual(getValueSnapshot(formData), initialValues);
+  }, [formData, initialValues]);
+
   const resetNavbarStyle = () => {
-    const formMeta = { ...formData };
-    formMeta.navbar_style.value = DEFAULT_THEME_COLOR;
-    setFormData({ ...formMeta });
+    setFormData((prev) => ({
+      ...prev,
+      navbar_style: { ...prev.navbar_style, value: DEFAULT_THEME_COLOR },
+    }));
   };
 
   const resetPrimaryScheme = () => {
-    const formMeta = { ...formData };
-    formMeta.primary_color.value = DEFAULT_THEME_COLOR;
-    setFormData({ ...formMeta });
+    setFormData((prev) => ({
+      ...prev,
+      primary_color: { ...prev.primary_color, value: DEFAULT_THEME_COLOR },
+    }));
   };
 
   const onSubmit = (evt) => {
@@ -147,6 +164,7 @@ const Index: FC = () => {
         });
         updateThemeSetting(reqParams);
         setupAppTheme();
+        setInitialValues(getValueSnapshot(formData));
       })
       .catch((err) => {
         if (err.isError) {
@@ -160,19 +178,32 @@ const Index: FC = () => {
 
   useEffect(() => {
     getThemeSetting().then((setting) => {
-      if (setting) {
-        setThemeSetting(setting);
+      if (!setting) {
+        return;
+      }
+      setThemeSetting(setting);
+      setFormData((prev) => {
+        const next = { ...prev };
         const themeName = setting.theme;
         const themeConfig = setting.theme_config[themeName];
-        const formMeta = { ...formData };
-        formMeta.themes.value = themeName;
-        formMeta.navbar_style.value = themeConfig?.navbar_style.startsWith('#')
-          ? themeConfig?.navbar_style
-          : DEFAULT_THEME_COLOR;
-        formMeta.primary_color.value = themeConfig?.primary_color;
-        formData.color_scheme.value = setting?.color_scheme || 'system';
-        setFormData({ ...formMeta });
-      }
+        next.themes = { ...next.themes, value: themeName };
+        next.navbar_style = {
+          ...next.navbar_style,
+          value: themeConfig?.navbar_style?.startsWith('#')
+            ? themeConfig.navbar_style
+            : DEFAULT_THEME_COLOR,
+        };
+        next.primary_color = {
+          ...next.primary_color,
+          value: themeConfig?.primary_color || DEFAULT_THEME_COLOR,
+        };
+        next.color_scheme = {
+          ...next.color_scheme,
+          value: setting?.color_scheme || 'system',
+        };
+        setInitialValues(getValueSnapshot(next));
+        return next;
+      });
     });
   }, []);
 
@@ -199,6 +230,7 @@ const Index: FC = () => {
         onSubmit={onSubmit}
         uiSchema={uiSchema}
         onChange={handleOnChange}
+        submitDisabled={isPristine}
       />
     </>
   );

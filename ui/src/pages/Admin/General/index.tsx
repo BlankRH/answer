@@ -17,8 +17,10 @@
  * under the License.
  */
 
-import React, { FC, useEffect, useState } from 'react';
+import React, { FC, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import isEqual from 'lodash/isEqual';
 
 import { SchemaForm, JSONSchema, initFormData, UISchema } from '@/components';
 import type * as Type from '@/common/interface';
@@ -28,6 +30,7 @@ import { useGeneralSetting, updateGeneralSetting } from '@/services';
 import Pattern from '@/common/pattern';
 import { REACT_BASE_PATH } from '@/router/alias';
 import { handleFormError, scrollToElementTop } from '@/utils';
+import { getValueSnapshot } from '@/components/SchemaForm';
 
 const General: FC = () => {
   const { t } = useTranslation('translation', {
@@ -124,6 +127,21 @@ const General: FC = () => {
   const [formData, setFormData] = useState<Type.FormDataType>(
     initFormData(schema),
   );
+  const [initialValues, setInitialValues] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
+
+  const isPristine = useMemo(() => {
+    if (!initialValues) {
+      return true;
+    }
+    return Object.keys(formData).every((key) => {
+      const baseline = initialValues[key];
+      const current = formData[key]?.value;
+      return isEqual(current, baseline);
+    });
+  }, [formData, initialValues]);
 
   const onSubmit = (evt) => {
     evt.preventDefault();
@@ -152,7 +170,9 @@ const General: FC = () => {
           formData.check_update.value = res.check_update;
         }
 
-        setFormData({ ...formData });
+        const nextData = { ...formData };
+        setFormData(nextData);
+        setInitialValues(getValueSnapshot(nextData));
         updateSiteInfo(res);
       })
       .catch((err) => {
@@ -169,11 +189,14 @@ const General: FC = () => {
     if (!setting) {
       return;
     }
-    const formMeta: Type.FormDataType = {};
-    Object.keys(formData).forEach((k) => {
-      formMeta[k] = { ...formData[k], value: setting[k] };
+    setFormData((prev) => {
+      const next: Type.FormDataType = {};
+      Object.keys(prev).forEach((k) => {
+        next[k] = { ...prev[k], value: setting[k] };
+      });
+      setInitialValues(getValueSnapshot(next));
+      return next;
     });
-    setFormData({ ...formData, ...formMeta });
   }, [setting]);
 
   const handleOnChange = (data) => {
@@ -189,6 +212,7 @@ const General: FC = () => {
         onSubmit={onSubmit}
         uiSchema={uiSchema}
         onChange={handleOnChange}
+        submitDisabled={isPristine}
       />
     </>
   );

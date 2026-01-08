@@ -17,9 +17,11 @@
  * under the License.
  */
 
-import { FC, useEffect, useState } from 'react';
+import { FC, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Form, Button } from 'react-bootstrap';
+
+import isEqual from 'lodash/isEqual';
 
 import { TagSelector } from '@/components';
 import type * as Type from '@/common/interface';
@@ -31,9 +33,9 @@ import {
 import { handleFormError, scrollToElementTop } from '@/utils';
 import { writeSettingStore } from '@/stores';
 
-const initFormData = {
+const createInitialFormData = () => ({
   reserved_tags: {
-    value: [] as Type.Tag[], // Replace `Type.Tag` with the correct type for `reserved_tags.value`
+    value: [] as Type.Tag[],
     errorMsg: '',
     isInvalid: false,
   },
@@ -87,6 +89,16 @@ const initFormData = {
     errorMsg: '',
     isInvalid: false,
   },
+});
+
+type WriteFormData = ReturnType<typeof createInitialFormData>;
+
+const getWriteValueSnapshot = (data: WriteFormData) => {
+  const snapshot: Record<string, unknown> = {};
+  (Object.keys(data) as Array<keyof WriteFormData>).forEach((key) => {
+    snapshot[key as string] = data[key].value;
+  });
+  return snapshot;
 };
 
 const Index: FC = () => {
@@ -95,13 +107,23 @@ const Index: FC = () => {
   });
   const Toast = useToast();
 
-  const [formData, setFormData] = useState(initFormData);
+  const [formData, setFormData] = useState<WriteFormData>(() =>
+    createInitialFormData(),
+  );
+  const [initialValues, setInitialValues] = useState<Record<string, unknown>>(
+    getWriteValueSnapshot(formData),
+  );
 
-  const handleValueChange = (value) => {
-    setFormData({
-      ...formData,
+  const isPristine = useMemo(
+    () => isEqual(getWriteValueSnapshot(formData), initialValues),
+    [formData, initialValues],
+  );
+
+  const handleValueChange = (value: Partial<WriteFormData>) => {
+    setFormData((prev) => ({
+      ...prev,
       ...value,
-    });
+    }));
   };
 
   const checkValidated = (): boolean => {
@@ -164,6 +186,7 @@ const Index: FC = () => {
               ?.map((item) => item.trim().toLowerCase())
           : [],
     };
+    const submissionSnapshot = getWriteValueSnapshot(formData);
     postRequireAndReservedTag(reqParams)
       .then(() => {
         Toast.onShow({
@@ -173,6 +196,7 @@ const Index: FC = () => {
         writeSettingStore
           .getState()
           .update({ restrict_answer: reqParams.restrict_answer, ...reqParams });
+        setInitialValues(submissionSnapshot);
       })
       .catch((err) => {
         if (err.isError) {
@@ -186,24 +210,65 @@ const Index: FC = () => {
 
   const initData = () => {
     getRequireAndReservedTag().then((res) => {
-      if (Array.isArray(res.recommend_tags)) {
-        formData.recommend_tags.value = res.recommend_tags;
-      }
-      formData.min_content.value = res.min_content;
-      formData.min_tags.value = res.min_tags;
-      formData.required_tag.value = res.required_tag;
-      formData.restrict_answer.value = res.restrict_answer;
-      if (Array.isArray(res.reserved_tags)) {
-        formData.reserved_tags.value = res.reserved_tags;
-      }
-      formData.max_image_size.value = res.max_image_size;
-      formData.max_attachment_size.value = res.max_attachment_size;
-      formData.max_image_megapixel.value = res.max_image_megapixel;
-      formData.authorized_image_extensions.value =
-        res.authorized_image_extensions?.join(', ').toLowerCase();
-      formData.authorized_attachment_extensions.value =
-        res.authorized_attachment_extensions?.join(', ').toLowerCase();
-      setFormData({ ...formData });
+      setFormData((prev) => {
+        const next: WriteFormData = { ...prev };
+        if (Array.isArray(res.recommend_tags)) {
+          next.recommend_tags = {
+            ...next.recommend_tags,
+            value: res.recommend_tags,
+          };
+        }
+        next.min_content = {
+          ...next.min_content,
+          value: res.min_content,
+        };
+        next.min_tags = {
+          ...next.min_tags,
+          value: res.min_tags,
+        };
+        next.required_tag = {
+          ...next.required_tag,
+          value: res.required_tag,
+        };
+        next.restrict_answer = {
+          ...next.restrict_answer,
+          value: res.restrict_answer,
+        };
+        if (Array.isArray(res.reserved_tags)) {
+          next.reserved_tags = {
+            ...next.reserved_tags,
+            value: res.reserved_tags,
+          };
+        }
+        next.max_image_size = {
+          ...next.max_image_size,
+          value: res.max_image_size,
+        };
+        next.max_attachment_size = {
+          ...next.max_attachment_size,
+          value: res.max_attachment_size,
+        };
+        next.max_image_megapixel = {
+          ...next.max_image_megapixel,
+          value: res.max_image_megapixel,
+        };
+        const imageExtensions = res.authorized_image_extensions
+          ? res.authorized_image_extensions.join(', ').toLowerCase()
+          : '';
+        next.authorized_image_extensions = {
+          ...next.authorized_image_extensions,
+          value: imageExtensions,
+        };
+        const attachmentExtensions = res.authorized_attachment_extensions
+          ? res.authorized_attachment_extensions.join(', ').toLowerCase()
+          : '';
+        next.authorized_attachment_extensions = {
+          ...next.authorized_attachment_extensions,
+          value: attachmentExtensions,
+        };
+        setInitialValues(getWriteValueSnapshot(next));
+        return next;
+      });
     });
   };
 
@@ -268,7 +333,7 @@ const Index: FC = () => {
             onChange={(evt) => {
               handleValueChange({
                 min_tags: {
-                  value: evt.target.value,
+                  value: Number(evt.target.value),
                   errorMsg: '',
                   isInvalid: false,
                 },
@@ -311,7 +376,7 @@ const Index: FC = () => {
             onChange={(evt) => {
               handleValueChange({
                 min_content: {
-                  value: evt.target.value,
+                  value: Number(evt.target.value),
                   errorMsg: '',
                   isInvalid: false,
                 },
@@ -355,7 +420,7 @@ const Index: FC = () => {
             onChange={(evt) => {
               handleValueChange({
                 max_image_size: {
-                  value: evt.target.value,
+                  value: Number(evt.target.value),
                   errorMsg: '',
                   isInvalid: false,
                 },
@@ -379,7 +444,7 @@ const Index: FC = () => {
             onChange={(evt) => {
               handleValueChange({
                 max_attachment_size: {
-                  value: evt.target.value,
+                  value: Number(evt.target.value),
                   errorMsg: '',
                   isInvalid: false,
                 },
@@ -403,7 +468,7 @@ const Index: FC = () => {
             onChange={(evt) => {
               handleValueChange({
                 max_image_megapixel: {
-                  value: evt.target.value,
+                  value: Number(evt.target.value),
                   errorMsg: '',
                   isInvalid: false,
                 },
@@ -463,7 +528,9 @@ const Index: FC = () => {
         </Form.Group>
 
         <Form.Group className="mb-3">
-          <Button type="submit">{t('save', { keyPrefix: 'btns' })}</Button>
+          <Button type="submit" disabled={isPristine}>
+            {t('save', { keyPrefix: 'btns' })}
+          </Button>
         </Form.Group>
       </Form>
     </>

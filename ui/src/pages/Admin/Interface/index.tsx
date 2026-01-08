@@ -17,8 +17,10 @@
  * under the License.
  */
 
-import { FC, FormEvent, useEffect, useState } from 'react';
+import { FC, FormEvent, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import isEqual from 'lodash/isEqual';
 
 import { useToast } from '@/hooks';
 import {
@@ -40,6 +42,7 @@ import {
   setupAppTimeZone,
 } from '@/utils/localize';
 import { handleFormError, scrollToElementTop } from '@/utils';
+import { getValueSnapshot } from '@/components/SchemaForm';
 
 const Interface: FC = () => {
   const { t } = useTranslation('translation', {
@@ -85,7 +88,7 @@ const Interface: FC = () => {
     },
   };
 
-  const [formData, setFormData] = useState<FormDataType>({
+  const initialFormState: FormDataType = {
     language: {
       value: setting?.language || storeInterface.language || langs?.[0]?.value,
       isInvalid: false,
@@ -106,7 +109,19 @@ const Interface: FC = () => {
       isInvalid: false,
       errorMsg: '',
     },
-  });
+  };
+  const [formData, setFormData] = useState<FormDataType>(initialFormState);
+  const [initialValues, setInitialValues] = useState<Record<
+    string,
+    unknown
+  > | null>(getValueSnapshot(initialFormState));
+
+  const isPristine = useMemo(() => {
+    if (!initialValues) {
+      return true;
+    }
+    return isEqual(getValueSnapshot(formData), initialValues);
+  }, [formData, initialValues]);
 
   const uiSchema: UISchema = {
     language: {
@@ -172,6 +187,7 @@ const Interface: FC = () => {
           msg: t('update', { keyPrefix: 'toast' }),
           variant: 'success',
         });
+        setInitialValues(getValueSnapshot(formData));
       })
       .catch((err) => {
         if (err.isError) {
@@ -184,8 +200,11 @@ const Interface: FC = () => {
   };
 
   useEffect(() => {
-    if (setting) {
-      const formMeta = {};
+    if (!setting) {
+      return;
+    }
+    setFormData((prev) => {
+      const next = { ...prev } as FormDataType;
       Object.keys(setting).forEach((k) => {
         let v = setting[k];
         if (k === 'default_avatar' && !v) {
@@ -194,10 +213,19 @@ const Interface: FC = () => {
         if (k === 'gravatar_base_url' && !v) {
           v = '';
         }
-        formMeta[k] = { ...formData[k], value: v };
+        const currentField = next[k] || {
+          value: '',
+          isInvalid: false,
+          errorMsg: '',
+        };
+        next[k] = {
+          ...currentField,
+          value: v,
+        };
       });
-      setFormData({ ...formData, ...formMeta });
-    }
+      setInitialValues(getValueSnapshot(next));
+      return next;
+    });
   }, [setting]);
   useEffect(() => {
     getLangs();
@@ -215,6 +243,7 @@ const Interface: FC = () => {
         formData={formData}
         onSubmit={onSubmit}
         onChange={handleOnChange}
+        submitDisabled={isPristine}
       />
     </>
   );

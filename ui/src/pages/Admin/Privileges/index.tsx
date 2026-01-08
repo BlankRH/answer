@@ -17,8 +17,10 @@
  * under the License.
  */
 
-import { FC, FormEvent, useEffect, useState } from 'react';
+import { FC, FormEvent, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import isEqual from 'lodash/isEqual';
 
 import { useToast } from '@/hooks';
 import { FormDataType } from '@/common/interface';
@@ -31,6 +33,7 @@ import {
 } from '@/services';
 import { handleFormError, scrollToElementTop } from '@/utils';
 import { ADMIN_PRIVILEGE_CUSTOM_LEVEL } from '@/common/constants';
+import { getValueSnapshot } from '@/components/SchemaForm';
 
 const Index: FC = () => {
   const { t } = useTranslation('translation', {
@@ -48,8 +51,22 @@ const Index: FC = () => {
     },
   });
   const [formData, setFormData] = useState<FormDataType>(initFormData(schema));
+  const [initialValues, setInitialValues] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
 
-  const setFormConfig = (state: FormDataType) => {
+  const isPristine = useMemo(() => {
+    if (!formData || !initialValues) {
+      return true;
+    }
+    return isEqual(getValueSnapshot(formData), initialValues);
+  }, [formData, initialValues]);
+
+  const setFormConfig = (
+    state: FormDataType,
+    options?: { resetBaseline?: boolean },
+  ) => {
     const selectedLevel = Number(state.level.value);
     const levelOptions = privilege?.options;
     const curLevel = levelOptions?.find((li) => {
@@ -110,6 +127,9 @@ const Index: FC = () => {
     setSchema(schemaState);
     setUiSchema(uiState);
     setFormData(formState);
+    if (options?.resetBaseline) {
+      setInitialValues(getValueSnapshot(formState));
+    }
   };
 
   const onSubmit = (evt: FormEvent) => {
@@ -145,6 +165,7 @@ const Index: FC = () => {
             setPrivilege(resp);
           });
         }
+        setInitialValues(getValueSnapshot(formData));
       })
       .catch((err) => {
         if (err.isError) {
@@ -160,13 +181,16 @@ const Index: FC = () => {
     if (!privilege) {
       return;
     }
-    setFormConfig({
-      level: {
-        value: privilege.selected_level,
-        isInvalid: false,
-        errorMsg: '',
+    setFormConfig(
+      {
+        level: {
+          value: privilege.selected_level,
+          isInvalid: false,
+          errorMsg: '',
+        },
       },
-    });
+      { resetBaseline: true },
+    );
   }, [privilege]);
   useEffect(() => {
     getPrivilegeSetting().then((resp) => {
@@ -194,6 +218,7 @@ const Index: FC = () => {
         formData={formData}
         onSubmit={onSubmit}
         onChange={handleOnChange}
+        submitDisabled={isPristine}
       />
     </>
   );

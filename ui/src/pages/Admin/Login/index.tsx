@@ -17,8 +17,10 @@
  * under the License.
  */
 
-import { FC, useEffect, useState } from 'react';
+import { FC, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import isEqual from 'lodash/isEqual';
 
 import type * as Type from '@/common/interface';
 import { getLoginSetting, putLoginSetting } from '@/services';
@@ -26,6 +28,7 @@ import { SchemaForm, JSONSchema, initFormData, UISchema } from '@/components';
 import { useToast } from '@/hooks';
 import { handleFormError, scrollToElementTop } from '@/utils';
 import { loginSettingStore } from '@/stores';
+import { getValueSnapshot } from '@/components/SchemaForm';
 
 const Index: FC = () => {
   const { t } = useTranslation('translation', {
@@ -95,8 +98,20 @@ const Index: FC = () => {
       },
     },
   };
-  const [formData, setFormData] = useState(initFormData(schema));
+  const initialFormState = initFormData(schema);
+  const [formData, setFormData] = useState(initialFormState);
+  const [initialValues, setInitialValues] = useState<Record<
+    string,
+    unknown
+  > | null>(getValueSnapshot(initialFormState));
   const { update: updateLoginSetting } = loginSettingStore((_) => _);
+
+  const isPristine = useMemo(() => {
+    if (!initialValues) {
+      return true;
+    }
+    return isEqual(getValueSnapshot(formData), initialValues);
+  }, [formData, initialValues]);
 
   const onSubmit = (evt) => {
     evt.preventDefault();
@@ -127,6 +142,7 @@ const Index: FC = () => {
           variant: 'success',
         });
         updateLoginSetting(reqParams);
+        setInitialValues(getValueSnapshot(formData));
       })
       .catch((err) => {
         if (err.isError) {
@@ -140,21 +156,36 @@ const Index: FC = () => {
 
   useEffect(() => {
     getLoginSetting().then((setting) => {
-      if (setting) {
-        const formMeta = { ...formData };
-        formMeta.allow_new_registrations.value =
-          setting.allow_new_registrations;
-        formMeta.allow_email_registrations.value =
-          setting.allow_email_registrations;
-        formMeta.allow_email_domains.value = '';
-        if (Array.isArray(setting.allow_email_domains)) {
-          formMeta.allow_email_domains.value =
-            setting.allow_email_domains.join('\n');
-        }
-        formMeta.login_required.value = setting.login_required;
-        formMeta.allow_password_login.value = setting.allow_password_login;
-        setFormData({ ...formMeta });
+      if (!setting) {
+        return;
       }
+      setFormData((prev) => {
+        const next = { ...prev };
+        next.allow_new_registrations = {
+          ...next.allow_new_registrations,
+          value: setting.allow_new_registrations,
+        };
+        next.allow_email_registrations = {
+          ...next.allow_email_registrations,
+          value: setting.allow_email_registrations,
+        };
+        next.allow_email_domains = {
+          ...next.allow_email_domains,
+          value: Array.isArray(setting.allow_email_domains)
+            ? setting.allow_email_domains.join('\n')
+            : '',
+        };
+        next.login_required = {
+          ...next.login_required,
+          value: setting.login_required,
+        };
+        next.allow_password_login = {
+          ...next.allow_password_login,
+          value: setting.allow_password_login,
+        };
+        setInitialValues(getValueSnapshot(next));
+        return next;
+      });
     });
   }, []);
 
@@ -171,6 +202,7 @@ const Index: FC = () => {
         onSubmit={onSubmit}
         uiSchema={uiSchema}
         onChange={handleOnChange}
+        submitDisabled={isPristine}
       />
     </>
   );

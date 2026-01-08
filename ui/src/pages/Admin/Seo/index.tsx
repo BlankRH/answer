@@ -17,8 +17,10 @@
  * under the License.
  */
 
-import { FC, useEffect, useState } from 'react';
+import { FC, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import isEqual from 'lodash/isEqual';
 
 import type * as Type from '@/common/interface';
 import { getSeoSetting, putSeoSetting } from '@/services';
@@ -26,6 +28,7 @@ import { SchemaForm, JSONSchema, initFormData, UISchema } from '@/components';
 import { useToast } from '@/hooks';
 import { handleFormError, scrollToElementTop } from '@/utils';
 import { seoSettingStore } from '@/stores';
+import { getValueSnapshot } from '@/components/SchemaForm';
 
 const Index: FC = () => {
   const { t } = useTranslation('translation', {
@@ -67,7 +70,19 @@ const Index: FC = () => {
       },
     },
   };
-  const [formData, setFormData] = useState(initFormData(schema));
+  const initialFormState = initFormData(schema);
+  const [formData, setFormData] = useState(initialFormState);
+  const [initialValues, setInitialValues] = useState<Record<
+    string,
+    unknown
+  > | null>(getValueSnapshot(initialFormState));
+
+  const isPristine = useMemo(() => {
+    if (!initialValues) {
+      return true;
+    }
+    return isEqual(getValueSnapshot(formData), initialValues);
+  }, [formData, initialValues]);
 
   const onSubmit = (evt) => {
     evt.preventDefault();
@@ -85,6 +100,7 @@ const Index: FC = () => {
           variant: 'success',
         });
         seoSettingStore.getState().update(reqParams);
+        setInitialValues(getValueSnapshot(formData));
       })
       .catch((err) => {
         if (err.isError) {
@@ -98,15 +114,19 @@ const Index: FC = () => {
 
   useEffect(() => {
     getSeoSetting().then((setting) => {
-      if (setting) {
-        const formMeta = { ...formData };
-        formMeta.robots.value = setting.robots;
-        formMeta.permalink.value = setting.permalink;
-        if (!/[1234]/.test(formMeta.permalink.value)) {
-          formMeta.permalink.value = 4;
-        }
-        setFormData(formMeta);
+      if (!setting) {
+        return;
       }
+      setFormData((prev) => {
+        const next = { ...prev };
+        next.robots = { ...next.robots, value: setting.robots };
+        const permalinkValue = /[1234]/.test(String(setting.permalink))
+          ? setting.permalink
+          : 4;
+        next.permalink = { ...next.permalink, value: permalinkValue };
+        setInitialValues(getValueSnapshot(next));
+        return next;
+      });
     });
   }, []);
 
@@ -123,6 +143,7 @@ const Index: FC = () => {
         onSubmit={onSubmit}
         uiSchema={uiSchema}
         onChange={handleOnChange}
+        submitDisabled={isPristine}
       />
     </>
   );
